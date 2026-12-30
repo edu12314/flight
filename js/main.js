@@ -330,7 +330,8 @@ const camDesired = new THREE.Vector3();
 const camUp = new THREE.Vector3(0, 1, 0);
 const camOffset = new THREE.Vector3(0, 5.2, 20);
 const camPreset = params.get('cam');
-const heroOffset = camPreset === 'side' ? new THREE.Vector3(10.5, 0.9, 0.3)
+const heroOffset = camPreset === 'wall' ? new THREE.Vector3(12, -3.4, 30)
+                 : camPreset === 'side' ? new THREE.Vector3(10.5, 0.9, 0.3)
                  : camPreset === 'front' ? new THREE.Vector3(12, 2.6, -18)
                  : camPreset === 'rear' ? new THREE.Vector3(0, 4.5, 20)
                  : new THREE.Vector3(17, 5.5, 22);

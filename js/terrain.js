@@ -164,7 +164,8 @@ function roughnessTexture(){
 
 // ------------------------------------------------------------------- terrain
 const CHUNK = 500;
-const SEG = 44;
+const SEG_NEAR = 80;   // near ring: 500/80 = 6.25 units per vertex
+const SEG_FAR = 40;    // outer ring: 500/40 = 12.5 units per vertex
 const RADIUS = 3;      // chunks out from the plane
 const ROCK = new THREE.Color(0x3b342c);
 const ROCK_DARK = new THREE.Color(0x1e1a17);
@@ -226,7 +227,9 @@ export class Terrain {
     this.chunks = [];
     for (let i = -RADIUS; i <= RADIUS; i++){
       for (let j = -RADIUS; j <= RADIUS; j++){
-        const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, SEG, SEG);
+        const near = Math.abs(i) <= 1 && Math.abs(j) <= 1;
+        const seg = near ? SEG_NEAR : SEG_FAR;
+        const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, seg, seg);
         geo.rotateX(-Math.PI / 2);
         const colors = new Float32Array(geo.attributes.position.count * 3);
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -235,7 +238,7 @@ export class Terrain {
         mesh.castShadow = true;
         mesh.matrixAutoUpdate = true;
         this.group.add(mesh);
-        this.chunks.push({ mesh, ci: i, cj: j });
+        this.chunks.push({ mesh, ci: i, cj: j, seg });
       }
     }
   }
