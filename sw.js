@@ -1,5 +1,5 @@
 // Minimal offline shell for Golden Hour. Bump CACHE when the game changes.
-const CACHE = 'golden-hour-v3';
+const CACHE = 'golden-hour-v4';
 const SHELL = [
   './', './index.html', './game.html', './manifest.webmanifest',
   './js/main.js', './js/terrain.js', './js/plane.js', './js/fx.js', './js/gates.js',
