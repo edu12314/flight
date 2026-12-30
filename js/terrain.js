@@ -176,6 +176,31 @@ export class Terrain {
       dithering: true
     });
 
+    // ---- boulders: instanced rock chunks scattered along the foot of the walls
+    const rockGeo = new THREE.IcosahedronGeometry(1, 1);
+    {
+      const pa = rockGeo.attributes.position;
+      for (let i = 0; i < pa.count; i++){
+        const vx = pa.getX(i), vy = pa.getY(i), vz = pa.getZ(i);
+        const j = 0.72 + 0.5 * noiseB(vx * 1.7 + 4.1, vz * 1.7 + vy * 1.3);
+        pa.setXYZ(i, vx * j, vy * j * 0.78, vz * j);
+      }
+      rockGeo.computeVertexNormals();
+    }
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: 0x6b5c4b, roughness: 0.95, metalness: 0.0, flatShading: true, envMapIntensity: 0.25
+    });
+    this.ROCK_COUNT = 220;
+    this.rocks = new THREE.InstancedMesh(rockGeo, rockMat, this.ROCK_COUNT);
+    this.rocks.castShadow = true;
+    this.rocks.receiveShadow = true;
+    this.rocks.frustumCulled = false;
+    this.rocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.rockAt = new THREE.Vector3(1e9, 0, 1e9);
+    this.rockRng = mulberry32(0x5eed1234);
+    this.group.add(this.rocks);
+    this.scatterRocks(new THREE.Vector3(0, 0, 0));
+
     this.chunks = [];
     for (let i = -RADIUS; i <= RADIUS; i++){
       for (let j = -RADIUS; j <= RADIUS; j++){
@@ -240,7 +265,49 @@ export class Terrain {
   }
 
   // keep the ring of chunks centred on the plane
+  // place boulder instances along the cliff foot around a point
+  scatterRocks(centre){
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const p = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    const rng = this.rockRng;
+    let placed = 0, tries = 0;
+    while (placed < this.ROCK_COUNT && tries < this.ROCK_COUNT * 26){
+      tries++;
+      const ang = rng() * Math.PI * 2;
+      const rad = 40 + Math.pow(rng(), 0.75) * 300;
+      const wx = centre.x + Math.cos(ang) * rad;
+      const wz = centre.z + Math.sin(ang) * rad;
+      const y = heightAt(wx, wz);
+      const d = Math.abs(wx - valleyCenter(wz));
+      const hw = valleyHalfWidth(wz);
+      // keep them at the foot of the wall and on the wall face, not out in the dunes
+      if (d < hw * 0.80) continue;
+      const e2 = 6;
+      const hx = heightAt(wx + e2, wz) - heightAt(wx - e2, wz);
+      const hz = heightAt(wx, wz + e2) - heightAt(wx, wz - e2);
+      const slope = Math.hypot(hx, hz) / (2 * e2);
+      if (slope < 0.13 || slope > 1.6) continue;
+      const u = Math.min(1.7, (d - hw) / (hw * 1.25));
+      if (u > 0.85) continue;                    // only the lower part of the face
+      const big = rng();
+      const size = (1.8 + big * big * 11) * (0.7 + 0.6 * rng());
+      p.set(wx, y - size * 0.14, wz);
+      e.set(rng() * 3.14, rng() * 6.28, rng() * 3.14);
+      q.setFromEuler(e);
+      sc.set(size * (0.8 + 0.5 * rng()), size * (0.55 + 0.4 * rng()), size * (0.8 + 0.5 * rng()));
+      m.compose(p, q, sc);
+      this.rocks.setMatrixAt(placed++, m);
+    }
+    this.rocks.count = placed;
+    this.rocks.instanceMatrix.needsUpdate = true;
+    this.rockAt.copy(centre);
+  }
+
   update(planePos, budget = 1){
+    if (Math.hypot(planePos.x - this.rockAt.x, planePos.z - this.rockAt.z) > 110) this.scatterRocks(planePos);
     const pgx = Math.round(planePos.x / CHUNK);
     const pgz = Math.round(planePos.z / CHUNK);
     let done = 0;
@@ -272,5 +339,6 @@ export class Terrain {
     const pgx = Math.round(planePos.x / CHUNK);
     const pgz = Math.round(planePos.z / CHUNK);
     for (const c of this.chunks) this.fillChunk(c, pgx + c.ci, pgz + c.cj);
+    this.scatterRocks(planePos);
   }
 }
