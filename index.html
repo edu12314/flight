@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#1a1207" />
+<meta name="description" content="Golden Hour: fly a jet through a procedural dune valley at sunset." />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Golden Hour" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" />
+<title>Golden Hour — Dune Valley Flight</title>
+<style>
+  :root{ --ink:#0d0a06; --sand:#e8c48a; --sun:#ffb35c; --paper:#f6e9d4; --line:rgba(246,233,212,.2); }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--ink);color:var(--paper);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  body{overflow-x:hidden}
+  .hero{position:fixed;inset:0;overflow:hidden}
+  .hero img{width:100%;height:100%;object-fit:cover;object-position:52% 55%;transform:scale(1.03);
+    animation:drift 28s ease-in-out infinite alternate}
+  @keyframes drift{from{transform:scale(1.03) translate3d(0,0,0)}to{transform:scale(1.09) translate3d(-1.4%,-1%,0)}}
+  .scrim{position:absolute;inset:0;
+    background:
+      radial-gradient(ellipse 90% 60% at 50% 42%,rgba(13,10,6,0) 0%,rgba(13,10,6,.18) 55%,rgba(13,10,6,.72) 100%),
+      linear-gradient(to top,rgba(10,7,4,.94) 0%,rgba(10,7,4,.62) 34%,rgba(10,7,4,.08) 66%,rgba(10,7,4,.42) 100%)}
+  .grain{position:absolute;inset:0;opacity:.16;mix-blend-mode:overlay;pointer-events:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E")}
+
+  main{position:relative;min-height:100%;display:flex;flex-direction:column;justify-content:flex-end;
+    padding:calc(env(safe-area-inset-top,0px) + 22px) calc(env(safe-area-inset-right,0px) + 22px)
+            calc(env(safe-area-inset-bottom,0px) + 24px) calc(env(safe-area-inset-left,0px) + 22px);gap:0}
+
+  .top{position:absolute;top:calc(env(safe-area-inset-top,0px) + 20px);left:calc(env(safe-area-inset-left,0px) + 22px);
+    right:calc(env(safe-area-inset-right,0px) + 22px);display:flex;justify-content:space-between;align-items:center}
+  .mark{display:flex;align-items:center;gap:9px;font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:rgba(246,233,212,.66)}
+  .mark .dot{width:7px;height:7px;border-radius:50%;background:var(--sun);box-shadow:0 0 12px var(--sun)}
+  .tag{font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:rgba(246,233,212,.45)}
+
+  .kicker{font-size:10px;letter-spacing:.36em;text-transform:uppercase;color:var(--sun);margin-bottom:10px}
+  h1{margin:0;font-size:clamp(46px,13.5vw,104px);line-height:.86;font-weight:800;letter-spacing:-.035em;
+    text-shadow:0 12px 60px rgba(0,0,0,.5)}
+  h1 span{display:block}
+  h1 em{font-style:normal;color:var(--sun)}
+  .lede{margin:16px 0 0;max-width:34ch;font-size:15px;line-height:1.5;color:rgba(246,233,212,.78)}
+
+  .play{margin-top:26px;display:inline-flex;align-items:center;gap:14px;align-self:flex-start;text-decoration:none;
+    background:var(--sand);color:#1c1206;padding:19px 34px;border-radius:46px;font-weight:800;font-size:14px;
+    letter-spacing:.2em;text-transform:uppercase;box-shadow:0 14px 44px rgba(255,179,92,.3), inset 0 1px 0 rgba(255,255,255,.5);
+    transition:transform .15s ease, box-shadow .2s}
+  .play:active{transform:translateY(1px) scale(.995);box-shadow:0 8px 26px rgba(255,179,92,.26)}
+  .play .tri{width:0;height:0;border-left:9px solid #1c1206;border-top:6px solid transparent;border-bottom:6px solid transparent}
+
+  .panel{margin-top:30px;border-top:1px solid var(--line);padding-top:18px;display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;max-width:560px}
+  .ctl{display:flex;gap:11px;align-items:flex-start}
+  .ctl .ico{width:34px;height:34px;flex:0 0 34px;border:1px solid var(--line);border-radius:10px;
+    display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--sun);background:rgba(246,233,212,.04)}
+  .ctl b{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper);margin-bottom:3px}
+  .ctl span{font-size:11.5px;line-height:1.35;color:rgba(246,233,212,.6)}
+  .credit{margin-top:26px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:rgba(246,233,212,.38)}
+  @media (min-width:820px){
+    main{justify-content:center;padding-left:calc(env(safe-area-inset-left,0px) + 56px)}
+    .lede{font-size:16px}
+    .panel{max-width:520px}
+  }
+</style>
+</head>
+<body>
+<div class="hero">
+  <img src="assets/hero.jpg" alt="A jet flying through a desert valley at sunset" />
+  <div class="scrim"></div>
+  <div class="grain"></div>
+</div>
+<main>
+  <div class="top">
+    <div class="mark"><span class="dot"></span>Golden Hour</div>
+    <div class="tag">Dune Valley</div>
+  </div>
+  <div class="kicker">A low-sun flight</div>
+  <h1><span>Golden</span><em>Hour</em></h1>
+  <p class="lede">Fly a jet down a canyon of red rock and drifting sand at the last light of day. Thread the gates. Keep off the ground.</p>
+  <a class="play" href="game.html"><span class="tri"></span>Play</a>
+
+  <div class="panel">
+    <div class="ctl"><div class="ico">◐</div><div><b>Left thumb</b><span>Drag to steer. Pull back to climb, release to level.</span></div></div>
+    <div class="ctl"><div class="ico">▲</div><div><b>Right thumb</b><span>Throttle slider on the edge, fire button below it.</span></div></div>
+    <div class="ctl"><div class="ico">⌨</div><div><b>Keyboard</b><span>WASD to fly, Shift and Ctrl for throttle, Space to fire, R to reset.</span></div></div>
+    <div class="ctl"><div class="ico">◎</div><div><b>Gates</b><span>Fly through the rings. The marker shows the next one.</span></div></div>
+  </div>
+  <div class="credit">Best held sideways · add to home screen to run fullscreen</div>
+</main>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  }
+</script>
+</body>
+</html>

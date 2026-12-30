@@ -1,0 +1,276 @@
+import * as THREE from 'three';
+import { createNoise2D } from 'simplex-noise';
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+const noiseA = createNoise2D(mulberry32(1337));
+const noiseB = createNoise2D(mulberry32(90210));
+const noiseC = createNoise2D(mulberry32(4242));
+
+function fbm(n, x, z, oct, lac = 2.03, gain = 0.5){
+  let a = 1, f = 1, s = 0, norm = 0;
+  for (let i = 0; i < oct; i++){ s += a * n(x * f, z * f); norm += a; a *= gain; f *= lac; }
+  return s / norm;
+}
+function ridged(n, x, z, oct){
+  let a = 1, f = 1, s = 0, norm = 0;
+  for (let i = 0; i < oct; i++){ const v = 1 - Math.abs(n(x * f, z * f)); s += a * v * v; norm += a; a *= 0.5; f *= 2.07; }
+  return s / norm;
+}
+
+// ---------------------------------------------------------------- valley shape
+export function valleyCenter(z){
+  return 170 * Math.sin(z * 0.00115) + 80 * Math.sin(z * 0.00042 + 1.7);
+}
+export function valleyHalfWidth(z){
+  return 300 + 95 * Math.sin(z * 0.0009 + 0.4) + 45 * Math.sin(z * 0.0023);
+}
+
+// height of the ground at a world position (also used for collision)
+export function heightAt(x, z){
+  const cx = valleyCenter(z);
+  const hw = valleyHalfWidth(z);
+  const d = Math.abs(x - cx);
+
+  // domain warp: keeps the ridges from looking like a repeating grid
+  const wx = x + fbm(noiseC, x * 0.0038, z * 0.0038, 3) * 110;
+  const wz = z + fbm(noiseA, x * 0.0038, z * 0.0038, 3) * 110;
+
+  // valley floor: sharp-crested transverse dunes over a slow swell
+  const crest = ridged(noiseA, wx * 0.0015, wz * 0.0011, 5);
+  const swell = fbm(noiseB, wx * 0.00065, wz * 0.00055, 3);
+  let h = Math.pow(crest, 1.7) * 54 * (0.58 + 0.42 * swell) + swell * 24;
+  // fine wind detail, cheap and only near the surface
+  h += fbm(noiseC, x * 0.019, z * 0.019, 2) * 1.7;
+
+  if (d > hw){
+    const u = Math.min(1.7, (d - hw) / (hw * 1.25));
+
+    // eroded cliff face: soft terraces instead of stair steps
+    const base = Math.pow(u, 1.32) * 340;
+    const step = 29;
+    const f = base / step;
+    const soft = f + Math.sin(f * Math.PI * 2) * 0.16;      // rounded ledges
+    let cliff = soft * step;
+
+    // gullies and dry channels cut down the face
+    const gully = ridged(noiseB, wz * 0.0055, u * 2.4, 3);
+    cliff *= 0.80 + 0.20 * gully;
+    cliff += fbm(noiseA, wx * 0.012, wz * 0.012, 3) * 7 * Math.min(1, u);
+
+    // mesa caps: broad flat tops above the cliff band
+    const capN = fbm(noiseC, wx * 0.0008, wz * 0.0008, 2);
+    const cap = THREE.MathUtils.smoothstep(capN, 0.12, 0.42) * 130 * Math.min(1, u * 1.7);
+
+    // talus fan piled at the foot of the wall
+    const talus = Math.max(0, 1 - u * 3.0);
+    h += cliff + cap + talus * 26 * (0.55 + 0.45 * fbm(noiseA, wx * 0.009, wz * 0.009, 2));
+  }
+  return h;
+}
+
+// ------------------------------------------------------------------ textures
+function makeCanvas(size){
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+
+function sandTexture(){
+  const S = 512, c = makeCanvas(S), ctx = c.getContext('2d');
+  const img = ctx.createImageData(S, S);
+  for (let y = 0; y < S; y++){
+    for (let x = 0; x < S; x++){
+      const i = (y * S + x) * 4;
+      // warm sand grain with wind ripples
+      const ripple = Math.sin((x * 0.22 + y * 0.06) + Math.sin(y * 0.03) * 3) * 0.5 + 0.5;
+      const grain = noiseC(x * 0.35, y * 0.35) * 0.5 + 0.5;
+      const v = 0.72 + ripple * 0.16 + grain * 0.12;
+      img.data[i]     = Math.min(255, 222 * v);
+      img.data[i + 1] = Math.min(255, 186 * v);
+      img.data[i + 2] = Math.min(255, 140 * v);
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function normalTexture(){
+  const S = 256, c = makeCanvas(S), ctx = c.getContext('2d');
+  const img = ctx.createImageData(S, S);
+  const h = (x, y) => noiseA(x * 0.08, y * 0.08) * 0.6 + noiseC(x * 0.22, y * 0.22) * 0.4;
+  for (let y = 0; y < S; y++){
+    for (let x = 0; x < S; x++){
+      const i = (y * S + x) * 4;
+      const dx = (h(x + 1, y) - h(x - 1, y)) * 2.2;
+      const dy = (h(x, y + 1) - h(x, y - 1)) * 2.2;
+      const nx = -dx, ny = -dy, nz = 1;
+      const l = Math.hypot(nx, ny, nz);
+      img.data[i]     = (nx / l * 0.5 + 0.5) * 255;
+      img.data[i + 1] = (ny / l * 0.5 + 0.5) * 255;
+      img.data[i + 2] = (nz / l * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function roughnessTexture(){
+  const S = 256, c = makeCanvas(S), ctx = c.getContext('2d');
+  const img = ctx.createImageData(S, S);
+  for (let y = 0; y < S; y++){
+    for (let x = 0; x < S; x++){
+      const i = (y * S + x) * 4;
+      const v = 0.72 + (noiseB(x * 0.06, y * 0.06) * 0.5 + 0.5) * 0.26;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v * 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// ------------------------------------------------------------------- terrain
+const CHUNK = 500;
+const SEG = 44;
+const RADIUS = 3;      // chunks out from the plane
+const ROCK = new THREE.Color(0x574337);
+const ROCK_DARK = new THREE.Color(0x2b211b);
+const SAND = new THREE.Color(0xdcae74);
+const SAND_LIGHT = new THREE.Color(0xf6d9a4);
+
+export class Terrain {
+  constructor(scene, maxAnisotropy = 4){
+    this.scene = scene;
+    this.group = new THREE.Group();
+    scene.add(this.group);
+
+    const sand = sandTexture();
+    const nrm = normalTexture();
+    const rgh = roughnessTexture();
+    sand.repeat.set(24, 24);
+    nrm.repeat.set(40, 40);
+    rgh.repeat.set(18, 18);
+    sand.anisotropy = maxAnisotropy;
+    nrm.anisotropy = maxAnisotropy;
+
+    this.material = new THREE.MeshStandardMaterial({
+      map: sand,
+      normalMap: nrm,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: rgh,
+      roughness: 0.92,
+      metalness: 0.0,
+      vertexColors: true,
+      envMapIntensity: 0.3,
+      dithering: true
+    });
+
+    this.chunks = [];
+    for (let i = -RADIUS; i <= RADIUS; i++){
+      for (let j = -RADIUS; j <= RADIUS; j++){
+        const geo = new THREE.PlaneGeometry(CHUNK, CHUNK, SEG, SEG);
+        geo.rotateX(-Math.PI / 2);
+        const colors = new Float32Array(geo.attributes.position.count * 3);
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        const mesh = new THREE.Mesh(geo, this.material);
+        mesh.receiveShadow = true;
+        mesh.castShadow = true;
+        mesh.matrixAutoUpdate = true;
+        this.group.add(mesh);
+        this.chunks.push({ mesh, ci: i, cj: j });
+      }
+    }
+  }
+
+  build(cx, cz){
+    for (const c of this.chunks){
+      c.ci = cx + (c.ci % 0);
+    }
+  }
+
+  // fill one chunk with heights for the grid cell (gx, gz)
+  fillChunk(c, gx, gz){
+    const ox = gx * CHUNK, oz = gz * CHUNK;
+    c.mesh.position.set(ox, 0, oz);
+    const pos = c.mesh.geometry.attributes.position;
+    const col = c.mesh.geometry.attributes.color;
+    const n = pos.count;
+    for (let i = 0; i < n; i++){
+      const lx = pos.getX(i), lz = pos.getZ(i);
+      const wx = lx + ox, wz = lz + oz;
+      const y = heightAt(wx, wz);
+      pos.setY(i, y);
+
+      // slope from finite differences, drives sand vs rock
+      const e = 7;
+      const hx = heightAt(wx + e, wz) - heightAt(wx - e, wz);
+      const hz = heightAt(wx, wz + e) - heightAt(wx, wz - e);
+      const slope = Math.min(1, Math.hypot(hx, hz) / (2 * e) * 0.9);
+
+      // strata: bands warped along the rock so they follow the bedding
+      const warp = noiseA(wx * 0.0035, wz * 0.0035) * 9 + noiseC(wx * 0.011, wz * 0.011) * 2.5;
+      const band = 0.5 + 0.5 * Math.sin((y + warp) * 0.16);
+      const band2 = 0.5 + 0.5 * Math.sin((y + warp) * 0.045 + 1.3);
+      // rock on steep faces, sand on the flats, and sand drifting up the foot of the wall
+      const rockMix = THREE.MathUtils.smoothstep(slope, 0.06, 0.22);
+      const drift = THREE.MathUtils.smoothstep(slope, 0.30, 0.06) * THREE.MathUtils.clamp(1 - (y - heightAt(wx, wz + 40)) / 40, 0, 1);
+      const c1 = SAND.clone().lerp(SAND_LIGHT, 0.45 + 0.55 * noiseB(wx * 0.012, wz * 0.012));
+      const c2 = ROCK.clone().lerp(ROCK_DARK, band * 0.75 + band2 * 0.2);
+      const out = c1.lerp(c2, rockMix).lerp(SAND_LIGHT, drift * 0.25);
+      // strata darkening high on the cliffs
+      const strata = 1 - 0.12 * Math.max(0, Math.sin(y * 0.09));
+      col.setXYZ(i, out.r * strata, out.g * strata, out.b * strata);
+    }
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+    c.mesh.geometry.computeVertexNormals();
+    c.mesh.geometry.computeBoundingSphere();
+    c.gx = gx; c.gz = gz;
+  }
+
+  // keep the ring of chunks centred on the plane
+  update(planePos, budget = 1){
+    const pgx = Math.round(planePos.x / CHUNK);
+    const pgz = Math.round(planePos.z / CHUNK);
+    let done = 0;
+    // first pass: chunks far outside the ring, or never built
+    for (const c of this.chunks){
+      if (done >= budget) break;
+      const gx = pgx + c.ci, gz = pgz + c.cj;
+      if (c.gx === gx && c.gz === gz) continue;
+      const far = c.gx === undefined || Math.abs(c.gx - pgx) > RADIUS + 1 || Math.abs(c.gz - pgz) > RADIUS + 1;
+      if (far){
+        this.fillChunk(c, gx, gz);
+        done++;
+      }
+    }
+    if (done < budget){
+      for (const c of this.chunks){
+        if (done >= budget) break;
+        const gx = pgx + c.ci, gz = pgz + c.gz;
+        if (c.gx === gx && c.gz === gz) continue;
+        this.fillChunk(c, gx, gz);
+        done++;
+      }
+    }
+    return done;
+  }
+
+  // fill everything at once (used on start / reset)
+  buildAll(planePos){
+    const pgx = Math.round(planePos.x / CHUNK);
+    const pgz = Math.round(planePos.z / CHUNK);
+    for (const c of this.chunks) this.fillChunk(c, pgx + c.ci, pgz + c.cj);
+  }
+}
