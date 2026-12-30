@@ -62,10 +62,24 @@
   .ctl b{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--paper);margin-bottom:3px}
   .ctl span{font-size:11.5px;line-height:1.35;color:rgba(246,233,212,.6)}
   .credit{margin-top:26px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:rgba(246,233,212,.38)}
-  @media (min-width:820px){
+  @media (min-width:820px) and (min-height:620px){
     main{justify-content:center;padding-left:calc(env(safe-area-inset-left,0px) + 56px)}
     .lede{font-size:16px}
     .panel{max-width:520px}
+  }
+@media (max-height:520px){
+    main{justify-content:flex-end;
+      padding:calc(env(safe-area-inset-top,0px) + 52px) calc(env(safe-area-inset-right,0px) + 20px)
+              calc(env(safe-area-inset-bottom,0px) + 16px) calc(env(safe-area-inset-left,0px) + 20px)}
+    .top{top:calc(env(safe-area-inset-top,0px) + 12px)}
+    .kicker{display:none}
+    h1{font-size:clamp(28px,9.4vh,58px);letter-spacing:-.03em}
+    h1 span{display:inline}
+    h1 em{margin-left:.2em}
+    .lede{font-size:12.5px;line-height:1.4;margin-top:8px;max-width:46ch}
+    .play{margin-top:14px;padding:12px 24px;font-size:11px;letter-spacing:.18em}
+    .panel{display:none}
+    .credit{margin-top:12px;font-size:9px}
   }
 </style>
 </head>
