@@ -64,13 +64,16 @@ export function loft(sections, seg = 28, capStart = true, capEnd = true){
   return g;
 }
 
-// NACA 4-digit half thickness
-export function airfoil(n, t = 0.12){
+// NACA 4-digit section: thickness plus a 2412-style mean camber line, so the
+// wing has a real top and bottom instead of a symmetric plate.
+export function airfoil(n, t = 0.12, camber = 0.02, camberPos = 0.4){
   const pts = [];
+  const m = camber, p = camberPos;
   for (let i = 0; i <= n; i++){
     const x = 0.5 * (1 - Math.cos(Math.PI * i / n));         // cosine spacing
     const yt = 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1015 * x ** 4);
-    pts.push([x, yt]);
+    const yc = x < p ? (m / (p * p)) * (2 * p * x - x * x) : (m / ((1 - p) ** 2)) * ((1 - 2 * p) + 2 * p * x - x * x);
+    pts.push([x, yt, yc]);
   }
   return pts;
 }
@@ -84,13 +87,13 @@ export function wingPanel(stations, chordSeg = 14){
     const ring = [];
     // upper surface, leading edge -> trailing edge
     for (let i = 0; i <= chordSeg; i++){
-      const [x, yt] = foil[i];
-      ring.push([st.x, st.y + yt * t / 0.12 * c * (st.camber ?? 1), st.z + x * c]);
+      const [x, yt, yc] = foil[i];
+      ring.push([st.x, st.y + (yt * t / 0.12 + yc) * c, st.z + x * c]);
     }
     // lower surface back to the leading edge
     for (let i = chordSeg - 1; i > 0; i--){
-      const [x, yt] = foil[i];
-      ring.push([st.x, st.y - yt * t / 0.12 * c * (st.camber ?? 1), st.z + x * c]);
+      const [x, yt, yc] = foil[i];
+      ring.push([st.x, st.y + (-yt * t / 0.12 + yc) * c, st.z + x * c]);
     }
     return ring;
   });
@@ -174,32 +177,34 @@ export function panelNormalMap(){
 // livery: warm sand-grey airframe with a burnt-orange spine stripe, tail flash,
 // serial and stencils. Drawn once, used as the fuselage albedo.
 export function liveryTexture(){
-  const W = 1024, H = 512, c = canvas(W), ctx = c.getContext('2d');
+  const c = canvas(1024), ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
   // base airframe
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#cfd6da');
-  g.addColorStop(0.45, '#b9c2c8');
-  g.addColorStop(1, '#9aa4ab');
+  g.addColorStop(0, '#d5dce1');
+  g.addColorStop(0.45, '#c6ced4');
+  g.addColorStop(1, '#b2bcc3');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
-  // belly shadow band
-  ctx.fillStyle = 'rgba(60,70,80,0.18)';
-  ctx.fillRect(0, H * 0.74, W, H * 0.26);
-  // spine stripe along the top of the fuselage (v small = top)
+  // Canvas x runs along the fuselage, y runs around it; y near H is the top.
+  // belly shading, gentle
+  ctx.fillStyle = 'rgba(96,108,120,0.16)';
+  ctx.fillRect(0, 0, W, H * 0.34);
+  // spine stripe along the top of the fuselage
   ctx.fillStyle = '#c2552a';
-  ctx.fillRect(0, H * 0.06, W, H * 0.055);
+  ctx.fillRect(0, H * 0.905, W, H * 0.055);
   ctx.fillStyle = '#8f3a1c';
-  ctx.fillRect(0, H * 0.115, W, H * 0.012);
-  // nose cone tint
-  const nose = ctx.createLinearGradient(0, 0, W * 0.16, 0);
-  nose.addColorStop(0, 'rgba(40,44,50,0.85)');
-  nose.addColorStop(1, 'rgba(40,44,50,0)');
+  ctx.fillRect(0, H * 0.965, W, H * 0.014);
+  // radome: dark tip only, short
+  const nose = ctx.createLinearGradient(0, 0, W * 0.075, 0);
+  nose.addColorStop(0, 'rgba(44,50,56,0.8)');
+  nose.addColorStop(1, 'rgba(44,50,56,0)');
   ctx.fillStyle = nose;
-  ctx.fillRect(0, 0, W * 0.16, H);
+  ctx.fillRect(0, 0, W * 0.075, H);
   // serial and stencils
   ctx.fillStyle = 'rgba(38,44,50,0.9)';
   ctx.font = 'bold 46px ui-monospace, monospace';
-  ctx.fillText('GH-01', W * 0.52, H * 0.44);
+  ctx.fillText('GH-01', W * 0.52, H * 0.52);
   ctx.font = 'bold 22px ui-monospace, monospace';
   ctx.fillStyle = 'rgba(38,44,50,0.65)';
   ctx.fillText('DUNE VALLEY', W * 0.52, H * 0.52);
@@ -233,7 +238,7 @@ export function buildAircraft(){
   const livery = liveryTexture();
 
   const skin = new THREE.MeshStandardMaterial({
-    color: 0xd3dae0, metalness: 0.45, roughness: 0.38, side: THREE.DoubleSide,
+    color: 0xb9c2c8, metalness: 0.4, roughness: 0.38, side: THREE.DoubleSide,
     normalMap: panel, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 1.25
   });
   const fuselageSkin = new THREE.MeshStandardMaterial({
@@ -242,7 +247,7 @@ export function buildAircraft(){
   });
   const accent = new THREE.MeshStandardMaterial({ color: 0xc2552a, metalness: 0.25, roughness: 0.5, envMapIntensity: 1.0 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x24292f, metalness: 0.5, roughness: 0.55, envMapIntensity: 0.9 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0a141c, metalness: 0.75, roughness: 0.12, envMapIntensity: 1.4 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x2b4257, metalness: 0.15, roughness: 0.06, emissive: 0x0d1a24, emissiveIntensity: 1 });
 
   // ---- fuselage: tapered body, real nose cone, flat-ish belly -------------
   const fusSections = [
@@ -321,9 +326,9 @@ export function buildAircraft(){
 
   // ---- horizontal stabilisers + elevators ---------------------------------
   const stabStations = [
-    { x: 0.20, y: 0.02, z: 4.55, chord: 1.65, thick: 0.11 },
-    { x: 1.20, y: 0.08, z: 4.80, chord: 1.25, thick: 0.10 },
-    { x: 2.20, y: 0.13, z: 5.10, chord: 0.80, thick: 0.09 }
+    { x: 0.20, y: 0.02, z: 4.55, chord: 1.65, thick: 0.16 },
+    { x: 1.20, y: 0.08, z: 4.80, chord: 1.25, thick: 0.14 },
+    { x: 2.20, y: 0.13, z: 5.10, chord: 0.80, thick: 0.12 }
   ];
   const stabR = new THREE.Mesh(wingPanel(stabStations, 10), skin);
   stabR.castShadow = true;
@@ -343,10 +348,10 @@ export function buildAircraft(){
 
   // ---- fin + rudder: same aerofoil loft, stood up on its edge -------------
   const finStations = [
-    { x: 0.00, y: 0, z: 4.20, chord: 2.30, thick: 0.12 },
-    { x: 0.85, y: 0, z: 4.50, chord: 1.60, thick: 0.11 },
-    { x: 1.55, y: 0, z: 4.80, chord: 0.95, thick: 0.09 },
-    { x: 1.80, y: 0, z: 5.00, chord: 0.55, thick: 0.08 }
+    { x: 0.00, y: 0, z: 4.20, chord: 2.30, thick: 0.17 },
+    { x: 0.85, y: 0, z: 4.50, chord: 1.60, thick: 0.15 },
+    { x: 1.55, y: 0, z: 4.80, chord: 0.95, thick: 0.13 },
+    { x: 1.80, y: 0, z: 5.00, chord: 0.55, thick: 0.11 }
   ];
   const finGeo = wingPanel(finStations, 10);
   finGeo.rotateZ(Math.PI / 2);                          // span becomes vertical
@@ -373,6 +378,50 @@ export function buildAircraft(){
   finStripe.position.set(0, 1.05, 4.62);
   finStripe.rotation.x = -0.42;
   root.add(finStripe);
+
+  // ---- wing root fairing: the wing blends into the body instead of meeting it
+  for (const s of [1, -1]){
+    const fairing = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), skin);
+    fairing.scale.set(1.55, 0.46, 3.05);
+    fairing.position.set(s * 0.72, -0.10, 0.85);
+    fairing.castShadow = true;
+    root.add(fairing);
+  }
+
+  // ---- dorsal fillet from the spine into the fin --------------------------
+  const fillet = new THREE.Mesh(loft([
+    { z: 2.40, w: 0.30, h: 0.02, y: 0.72, p: 1.4 },
+    { z: 3.40, w: 0.28, h: 0.16, y: 0.86, p: 1.3 },
+    { z: 4.30, w: 0.24, h: 0.34, y: 0.96, p: 1.2 },
+    { z: 5.10, w: 0.18, h: 0.46, y: 1.00, p: 1.1 },
+    { z: 5.60, w: 0.12, h: 0.40, y: 1.00, p: 1.1 }
+  ], 16), skin);
+  fillet.castShadow = true;
+  root.add(fillet);
+
+  // ---- panel gaps at every hinge line ------------------------------------
+  const gapMat = new THREE.MeshStandardMaterial({ color: 0x2a2f34, metalness: 0.3, roughness: 0.7 });
+  const gapAil = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.055, 0.05), gapMat);
+  gapAil.position.set(4.35, 0.17, 2.99);
+  const gapAilL = gapAil.clone(); gapAilL.position.x = -4.35;
+  const gapEl = new THREE.Mesh(new THREE.BoxGeometry(1.97, 0.05, 0.045), gapMat);
+  gapEl.position.set(1.15, 0.10, 5.93);
+  const gapElL = gapEl.clone(); gapElL.position.x = -1.15;
+  const gapRud = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.9, 0.045), gapMat);
+  gapRud.position.set(0, 1.25, 6.58);
+  const gapFlap = new THREE.Mesh(new THREE.BoxGeometry(1.97, 0.05, 0.045), gapMat);
+  gapFlap.position.set(2.10, 0.01, 3.06);
+  const gapFlapL = gapFlap.clone(); gapFlapL.position.x = -2.10;
+  root.add(gapAil, gapAilL, gapEl, gapElL, gapRud, gapFlap, gapFlapL);
+
+  // ---- canopy: glass with a bright highlight along the top edge -----------
+  const glint = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.02, 1.15),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
+  );
+  glint.position.set(0.30, 0.95, -2.15);
+  glint.rotation.z = -0.10;
+  root.add(glint);
 
   // ---- engine nacelles: intake lip, cowl, exhaust -------------------------
   const nacelles = [];

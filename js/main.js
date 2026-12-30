@@ -104,12 +104,12 @@ sunLight.shadow.bias = -0.0004;
 sunLight.shadow.normalBias = 0.9;
 scene.add(sunLight, sunLight.target);
 
-const hemi = new THREE.HemisphereLight(0xffc79a, 0x4a2c1a, 0.5);
+const hemi = new THREE.HemisphereLight(0xffc79a, 0x6b4630, 1.25);
 scene.add(hemi);
 
 const rim = new THREE.DirectionalLight(0xffd6a0, 2.6);
 
-const fill = new THREE.DirectionalLight(0xa9c0dc, 1.15);
+const fill = new THREE.DirectionalLight(0xa9c0dc, 1.9);
 fill.position.set(0.4, 0.6, 1);
 scene.add(fill, fill.target);
 rim.position.set(-1, 0.25, 1);
@@ -329,7 +329,11 @@ const camTarget = new THREE.Vector3();
 const camDesired = new THREE.Vector3();
 const camUp = new THREE.Vector3(0, 1, 0);
 const camOffset = new THREE.Vector3(0, 5.2, 20);
-const heroOffset = new THREE.Vector3(17, 5.5, 22);
+const camPreset = params.get('cam');
+const heroOffset = camPreset === 'side' ? new THREE.Vector3(10.5, 0.9, 0.3)
+                 : camPreset === 'front' ? new THREE.Vector3(12, 2.6, -18)
+                 : camPreset === 'rear' ? new THREE.Vector3(0, 4.5, 20)
+                 : new THREE.Vector3(17, 5.5, 22);
 
 function updateCamera(dt, snap = false){
   const q = plane.quat;
