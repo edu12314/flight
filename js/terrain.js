@@ -50,7 +50,7 @@ export function heightAt(x, z){
     const base = Math.pow(u, 1.32) * 340;
     const step = 29;
     const f = base / step;
-    const soft = f + Math.sin(f * Math.PI * 2) * 0.16;      // rounded ledges
+    const soft = f + Math.sin(f * Math.PI * 2) * 0.34;      // rounded ledges
     let cliff = soft * step;
 
     // gullies and dry channels cut down the face
@@ -144,10 +144,10 @@ function roughnessTexture(){
 const CHUNK = 500;
 const SEG = 44;
 const RADIUS = 3;      // chunks out from the plane
-const ROCK = new THREE.Color(0x574337);
-const ROCK_DARK = new THREE.Color(0x2b211b);
-const SAND = new THREE.Color(0xdcae74);
-const SAND_LIGHT = new THREE.Color(0xf6d9a4);
+const ROCK = new THREE.Color(0x4c4239);
+const ROCK_DARK = new THREE.Color(0x2a2521);
+const SAND = new THREE.Color(0xe8b877);
+const SAND_LIGHT = new THREE.Color(0xfce3b4);
 
 export class Terrain {
   constructor(scene, maxAnisotropy = 4){
@@ -226,10 +226,10 @@ export class Terrain {
       const rockMix = THREE.MathUtils.smoothstep(slope, 0.06, 0.22);
       const drift = THREE.MathUtils.smoothstep(slope, 0.30, 0.06) * THREE.MathUtils.clamp(1 - (y - heightAt(wx, wz + 40)) / 40, 0, 1);
       const c1 = SAND.clone().lerp(SAND_LIGHT, 0.45 + 0.55 * noiseB(wx * 0.012, wz * 0.012));
-      const c2 = ROCK.clone().lerp(ROCK_DARK, band * 0.75 + band2 * 0.2);
+      const c2 = ROCK.clone().lerp(ROCK_DARK, 0.15 + band * 0.8 + band2 * 0.25);
       const out = c1.lerp(c2, rockMix).lerp(SAND_LIGHT, drift * 0.25);
       // strata darkening high on the cliffs
-      const strata = 1 - 0.12 * Math.max(0, Math.sin(y * 0.09));
+      const strata = (1 - 0.12 * Math.max(0, Math.sin(y * 0.09))) * (0.88 + 0.26 * band2);
       col.setXYZ(i, out.r * strata, out.g * strata, out.b * strata);
     }
     pos.needsUpdate = true;

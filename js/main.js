@@ -94,7 +94,7 @@ const envRT = pmrem.fromScene(skyScene);
 scene.environment = envRT.texture;
 
 // -------------------------------------------------------------------- lights
-const sunLight = new THREE.DirectionalLight(0xff9a4f, 9.0);
+const sunLight = new THREE.DirectionalLight(0xffab6b, 8.4);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
 const sc = sunLight.shadow.camera;
@@ -104,12 +104,12 @@ sunLight.shadow.bias = -0.0004;
 sunLight.shadow.normalBias = 0.9;
 scene.add(sunLight, sunLight.target);
 
-const hemi = new THREE.HemisphereLight(0xffb37a, 0x55321c, 0.45);
+const hemi = new THREE.HemisphereLight(0xffc79a, 0x4a2c1a, 0.5);
 scene.add(hemi);
 
 const rim = new THREE.DirectionalLight(0xffd6a0, 2.6);
 
-const fill = new THREE.DirectionalLight(0x9fb6d8, 0.85);
+const fill = new THREE.DirectionalLight(0xa9c0dc, 1.15);
 fill.position.set(0.4, 0.6, 1);
 scene.add(fill, fill.target);
 rim.position.set(-1, 0.25, 1);
