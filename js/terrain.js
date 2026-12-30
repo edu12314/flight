@@ -48,10 +48,15 @@ export function heightAt(x, z){
 
     // eroded cliff face: soft terraces instead of stair steps
     const base = Math.pow(u, 1.32) * 340;
-    const step = 29;
+    // bedding: a thick primary layer set with a thinner set riding on it,
+    // both with their step height drifting slowly so the beds are not level
+    const drift = 0.82 + 0.36 * fbm(noiseC, wx * 0.0009, wz * 0.0009, 2);
+    const step = 27 * drift;
     const f = base / step;
-    const soft = f + Math.sin(f * Math.PI * 2) * 0.34;      // rounded ledges
+    const soft = f + Math.sin(f * Math.PI * 2) * 0.13;      // crisp ledges
     let cliff = soft * step;
+    const f2 = (base * 2.6) / step;
+    cliff += (f2 + Math.sin(f2 * Math.PI * 2) * 0.10) * (step * 0.16);
 
     // gullies and dry channels cut down the face
     const gully = ridged(noiseB, wz * 0.0055, u * 2.4, 3);
@@ -62,11 +67,28 @@ export function heightAt(x, z){
     const capN = fbm(noiseC, wx * 0.0008, wz * 0.0008, 2);
     const cap = THREE.MathUtils.smoothstep(capN, 0.12, 0.42) * 130 * Math.min(1, u * 1.7);
 
-    // talus fan piled at the foot of the wall
+    // apron at the foot of the wall, then the debris fans riding on it
     const talus = Math.max(0, 1 - u * 3.0);
-    h += cliff + cap + talus * 26 * (0.55 + 0.45 * fbm(noiseA, wx * 0.009, wz * 0.009, 2));
+    h += cliff + cap + talus * 15 * (0.55 + 0.45 * fbm(noiseA, wx * 0.009, wz * 0.009, 2));
+    const fan = fanAt(x, z);
+    if (fan > 0){
+      h += fan * 26;
+      h += fan * fbm(noiseA, wx * 0.055, wz * 0.055, 2) * 4.2;   // rubble on the cone
+    }
   }
   return h;
+}
+
+// talus fans: debris cones spilling from the wall foot, lobed along the wall
+export function fanAt(x, z){
+  const cx = valleyCenter(z), hw = valleyHalfWidth(z);
+  const d = Math.abs(x - cx);
+  if (d <= hw * 0.88) return 0;
+  const u = Math.min(1.7, (d - hw) / (hw * 1.25));
+  const w = Math.max(0, 1 - u * 2.5);
+  if (w <= 0) return 0;
+  const lobes = ridged(noiseC, z * 0.014, x * 0.0035, 2);
+  return w * w * (0.18 + 1.05 * lobes);
 }
 
 // ------------------------------------------------------------------ textures
@@ -144,8 +166,8 @@ function roughnessTexture(){
 const CHUNK = 500;
 const SEG = 44;
 const RADIUS = 3;      // chunks out from the plane
-const ROCK = new THREE.Color(0x4c4239);
-const ROCK_DARK = new THREE.Color(0x2a2521);
+const ROCK = new THREE.Color(0x3b342c);
+const ROCK_DARK = new THREE.Color(0x1e1a17);
 const SAND = new THREE.Color(0xe8b877);
 const SAND_LIGHT = new THREE.Color(0xfce3b4);
 
@@ -248,11 +270,12 @@ export class Terrain {
       const band = 0.5 + 0.5 * Math.sin((y + warp) * 0.16);
       const band2 = 0.5 + 0.5 * Math.sin((y + warp) * 0.045 + 1.3);
       // rock on steep faces, sand on the flats, and sand drifting up the foot of the wall
-      const rockMix = THREE.MathUtils.smoothstep(slope, 0.06, 0.22);
+      const fan = fanAt(wx, wz);
+      const rockMix = Math.max(THREE.MathUtils.smoothstep(slope, 0.05, 0.17), Math.min(0.92, fan * 1.05));
       const drift = THREE.MathUtils.smoothstep(slope, 0.30, 0.06) * THREE.MathUtils.clamp(1 - (y - heightAt(wx, wz + 40)) / 40, 0, 1);
       const c1 = SAND.clone().lerp(SAND_LIGHT, 0.45 + 0.55 * noiseB(wx * 0.012, wz * 0.012));
       const c2 = ROCK.clone().lerp(ROCK_DARK, 0.15 + band * 0.8 + band2 * 0.25);
-      const out = c1.lerp(c2, rockMix).lerp(SAND_LIGHT, drift * 0.25);
+      const out = c1.lerp(c2, rockMix).lerp(SAND_LIGHT, drift * 0.25 * (1 - Math.min(1, fan)));
       // strata darkening high on the cliffs
       const strata = (1 - 0.12 * Math.max(0, Math.sin(y * 0.09))) * (0.88 + 0.26 * band2);
       col.setXYZ(i, out.r * strata, out.g * strata, out.b * strata);
